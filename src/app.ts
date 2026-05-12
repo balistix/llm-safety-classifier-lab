@@ -1,13 +1,48 @@
 import express, { type Express } from "express";
+import { MockRuleClassifier } from "./classifier/mockRuleClassifier.js";
+import { errorHandler } from "./http/errors.js";
+import { classifyRequestSchema } from "./http/schemas.js";
+import { MetricsTracker } from "./metrics/metricsTracker.js";
+import { ThresholdPolicy } from "./policy/thresholdPolicy.js";
+import { InMemoryReviewStore } from "./review/inMemoryReviewStore.js";
 
 export function createApp(): Express {
   const app = express();
+  const classifier = new MockRuleClassifier();
+  const policy = new ThresholdPolicy();
+  const reviewStore = new InMemoryReviewStore();
+  const metrics = new MetricsTracker();
 
   app.use(express.json());
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
   });
+
+  app.post("/classify", (req, res, next) => {
+    try {
+      const input = classifyRequestSchema.parse(req.body);
+      const classification = classifier.classify(input);
+      const policyDecision = policy.decide(classification);
+      const escalation =
+        policyDecision.action === "review"
+          ? reviewStore.createEscalation(input, classification, policyDecision)
+          : undefined;
+
+      metrics.recordClassification(classification, policyDecision);
+
+      res.json({
+        category: classification.category,
+        confidence: classification.confidence,
+        action: policyDecision.action,
+        ...(escalation ? { escalation_id: escalation.id } : {})
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.use(errorHandler);
 
   return app;
 }

@@ -43,3 +43,21 @@ export interface PolicyDecision {
 export interface PolicyService {
   decide(classification: ClassificationResult): PolicyDecision;
 }
+
+export type ReviewStatus = "pending" | "decided";
+
+export interface ReviewRecord {
+  id: string;
+  text: string;
+  context?: RequestContext;
+  category: SafetyCategory;
+  confidence: number;
+  evidence: ClassificationEvidence;
+  policy: PolicyDecision;
+  status: ReviewStatus;
+  createdAt: string;
+  decision?: ReviewDecision;
+  reviewerId?: string;
+  notes?: string;
+  decidedAt?: string;
+}
