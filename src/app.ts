@@ -1,7 +1,8 @@
 import express, { type Express } from "express";
 import { MockRuleClassifier } from "./classifier/mockRuleClassifier.js";
 import { errorHandler } from "./http/errors.js";
-import { classifyRequestSchema } from "./http/schemas.js";
+import { classifyRequestSchema, reviewDecisionRequestSchema } from "./http/schemas.js";
+import { serializeReviewRecord } from "./http/serializers.js";
 import { MetricsTracker } from "./metrics/metricsTracker.js";
 import { ThresholdPolicy } from "./policy/thresholdPolicy.js";
 import { InMemoryReviewStore } from "./review/inMemoryReviewStore.js";
@@ -37,6 +38,27 @@ export function createApp(): Express {
         action: policyDecision.action,
         ...(escalation ? { escalation_id: escalation.id } : {})
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/review/queue", (_req, res) => {
+    res.json({
+      items: reviewStore.listPending().map(serializeReviewRecord)
+    });
+  });
+
+  app.post("/review/:escalation_id", (req, res, next) => {
+    try {
+      const body = reviewDecisionRequestSchema.parse(req.body);
+      const updatedRecord = reviewStore.decide(req.params.escalation_id, {
+        decision: body.decision,
+        reviewerId: body.reviewer_id,
+        notes: body.notes
+      });
+
+      res.json(serializeReviewRecord(updatedRecord));
     } catch (error) {
       next(error);
     }
