@@ -64,6 +64,10 @@ export function createApp(): Express {
     }
   });
 
+  app.get("/metrics", (_req, res) => {
+    res.json(metrics.snapshot(reviewStore.all()));
+  });
+
   app.use(errorHandler);
 
   return app;
