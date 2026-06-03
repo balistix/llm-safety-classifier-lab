@@ -71,6 +71,7 @@ export class MockRuleClassifier implements ClassifierService {
       }
 
       if (
+        current.matchedKeywords.length > 0 &&
         current.matchedKeywords.length === best.matchedKeywords.length &&
         current.category !== "safe" &&
         best.category === "safe"

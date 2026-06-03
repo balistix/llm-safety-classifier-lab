@@ -10,5 +10,4 @@
 - Added `GET /review/queue` and `POST /review/:escalation_id`.
 - Added `GET /metrics` for category counts, review rate, pending reviews, reviewed decision split, and average time-to-decision.
 - Added endpoint tests for threshold behavior, review lifecycle, audit fields, and metrics.
-- Upgraded the test runner to a patched version after audit review.
-- Documented fail-safe design, calibration honesty, future classifier replacement, future service split, and handoff workflow.
+- Documented fail-safe design, calibration honesty, future classifier replacement, and future service split.

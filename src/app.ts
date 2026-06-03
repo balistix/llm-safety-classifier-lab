@@ -1,7 +1,11 @@
 import express, { type Express } from "express";
 import { MockRuleClassifier } from "./classifier/mockRuleClassifier.js";
 import { errorHandler } from "./http/errors.js";
-import { classifyRequestSchema, reviewDecisionRequestSchema } from "./http/schemas.js";
+import {
+  classifyRequestSchema,
+  MAX_BODY_SIZE,
+  reviewDecisionRequestSchema
+} from "./http/schemas.js";
 import { serializeReviewRecord } from "./http/serializers.js";
 import { MetricsTracker } from "./metrics/metricsTracker.js";
 import { ThresholdPolicy } from "./policy/thresholdPolicy.js";
@@ -14,7 +18,18 @@ export function createApp(): Express {
   const reviewStore = new InMemoryReviewStore();
   const metrics = new MetricsTracker();
 
-  app.use(express.json());
+  app.use((req, res, next) => {
+    const contentLength = Number(req.headers["content-length"]);
+
+    if (Number.isFinite(contentLength) && contentLength > MAX_BODY_SIZE) {
+      res.status(413).json({ error: "Request body too large." });
+      return;
+    }
+
+    next();
+  });
+
+  app.use(express.json({ limit: `${MAX_BODY_SIZE}b` }));
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });

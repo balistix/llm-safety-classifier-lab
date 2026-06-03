@@ -6,6 +6,16 @@ import {
 } from "../review/inMemoryReviewStore.js";
 
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "type" in error &&
+    error.type === "entity.too.large"
+  ) {
+    res.status(413).json({ error: "Request body too large." });
+    return;
+  }
+
   if (error instanceof ZodError) {
     res.status(400).json({
       error: "Invalid request body.",

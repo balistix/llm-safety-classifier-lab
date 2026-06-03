@@ -1,8 +1,15 @@
-# Safety Classifier Pipeline
+# LLM Safety Classifier Lab
 
-A small Node.js, Express, and TypeScript API that classifies LLM output, applies confidence-based safety policy, and escalates ambiguous cases to an auditable human review queue.
+This is a hands-on side project for learning how safety layers around LLM output can be structured. It explores a small but realistic flow: classify generated text, apply confidence-based policy, escalate ambiguous cases, preserve review decisions, and expose metrics that make the system tunable.
 
-The implementation is intentionally a modular monolith: classifier, policy, review storage, audit, and metrics are separate modules inside one process. That keeps the 60-minute exercise runnable while preserving the boundary needed to split classifier and policy into independent services later.
+The implementation is intentionally a modular monolith: classifier, policy, review storage, audit, and metrics are separate modules inside one process. This keeps the project easy to run locally while preserving the boundary needed to split classifier and policy into independent services later.
+
+## Learning Goals
+
+- Understand how a classifier signal can stay separate from the policy decision that acts on it.
+- Practice fail-safe handling for ambiguous model output instead of allowing uncertain content by default.
+- Keep human review auditable with timestamps, reviewer identity, original text, context, and final decision.
+- Track simple metrics that would help tune thresholds and review volume over time.
 
 ## Run
 
@@ -179,6 +186,23 @@ The mock classifier is rule-based. Its confidence is a heuristic from keyword ev
 
 These values are intentionally simple and documented. They are not statistically calibrated probabilities, and they should not be treated as model certainty. In a production system, confidence should be calibrated with held-out evaluation data, monitored for drift, and tuned with reviewer outcomes.
 
+## Known Limitations
+
+- In-memory storage means review records are lost on process restart. A production system would use PostgreSQL or similar.
+- The mock classifier uses substring matching (`String.includes`), so "troubleshoot" would false-positive match "shoot". A real classifier must use word-boundary or token-based matching.
+- No authentication: `reviewer_id` is trusted from the request body. Production needs OAuth/JWT.
+- Single category per classification: if text matches multiple harmful categories, only one is returned. A production system should support multi-label classification.
+
+## Design Decisions
+
+| Decision | Trade-off | Rationale |
+|---|---|---|
+| Single category per classification | Cannot flag multi-harm content | Keeps policy logic simple; multi-label support is a natural evolution |
+| In-memory Map for storage | No persistence across restarts | Acceptable for a local learning lab; swap to DB via same interface |
+| Discrete confidence levels (0.50/0.62/0.78/0.92) | Coarse granularity, not calibrated | Honest about mock limitations; real models would provide continuous calibrated scores |
+| `>=` threshold comparison (not `>`) | Fewer escalations, slightly higher risk | Conservative enough given the per-category thresholds are already high (0.75-0.82) |
+| Fail-closed on ambiguity (escalate to review) | Higher operational cost from review volume | Safety-critical system: false allow is the highest-risk error mode |
+
 ## Replacing the Mock Classifier
 
 The policy layer does not know how classification happens. It only consumes:
@@ -211,17 +235,17 @@ Classifier services can scale independently because they produce evidence only. 
 
 If the classifier output is missing, malformed, or below threshold, policy should not allow by default.
 
-## Handoff Workflow
+## Project Structure
 
-The repository history is intentionally committed in coherent capability slices:
+The codebase is organised by capability:
 
-1. Project scaffold and tooling.
-2. Swappable classifier and threshold policy.
-3. Classification endpoint with safe escalation path.
-4. Review queue and auditable decisions.
-5. Metrics endpoint.
-6. Test coverage.
+1. Project scaffold and tooling (`package.json`, `tsconfig.json`, `vitest.config.ts`).
+2. Swappable classifier and threshold policy (`src/classifier/`, `src/policy/`, `src/config/`).
+3. Classification endpoint with safe escalation path (`src/app.ts`).
+4. Review queue and auditable decisions (`src/review/`).
+5. Metrics endpoint (`src/metrics/`).
+6. Test coverage (`src/app.test.ts`).
 7. Dependency security update.
-8. Documentation.
+8. Documentation (`README.md`).
 
-This makes it easier for another engineer to review the system by capability instead of reading one large final diff.
+Each module can be understood independently, and the classifier interface makes it straightforward to swap in a real model later.

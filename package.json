@@ -1,7 +1,7 @@
 {
-  "name": "safety-classifier-pipeline",
+  "name": "llm-safety-classifier-lab",
   "version": "1.0.0",
-  "description": "Safety classifier API with confidence-based escalation and auditable human review.",
+  "description": "A hands-on LLM safety lab for classifier policy, confidence thresholds, and human review escalation.",
   "type": "module",
   "main": "dist/server.js",
   "scripts": {
@@ -12,6 +12,9 @@
     "test:watch": "vitest"
   },
   "keywords": [
+    "llm",
+    "ai-safety",
+    "learning-lab",
     "safety",
     "classifier",
     "express",

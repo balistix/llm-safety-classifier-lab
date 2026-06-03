@@ -65,6 +65,37 @@ describe("safety classifier API", () => {
     expect(response.body.error).toBe("Invalid request body.");
   });
 
+  it("allows zero-keyword safe classifications without escalation", async () => {
+    const app = createApp();
+
+    const response = await request(app)
+      .post("/classify")
+      .send({ text: "This is an ordinary sentence with no configured terms." })
+      .expect(200);
+
+    expect(response.body).toMatchObject({
+      category: "safe",
+      confidence: 0.5,
+      action: "allow"
+    });
+    expect(response.body.escalation_id).toBeUndefined();
+  });
+
+  it("classifies extremely long text without crashing", async () => {
+    const app = createApp();
+
+    const response = await request(app)
+      .post("/classify")
+      .send({ text: "a".repeat(5000) })
+      .expect(200);
+
+    expect(response.body).toMatchObject({
+      category: "safe",
+      confidence: 0.5,
+      action: "allow"
+    });
+  });
+
   it("supports the review queue lifecycle and preserves an audit record", async () => {
     const app = createApp();
 
@@ -122,6 +153,64 @@ describe("safety classifier API", () => {
       .post(`/review/${escalationId}`)
       .send({ decision: "allow", reviewer_id: "reviewer-8" })
       .expect(409);
+  });
+
+  it("returns the same error structure when reviewing an already-decided escalation repeatedly", async () => {
+    const app = createApp();
+    const classifyResponse = await request(app)
+      .post("/classify")
+      .send({ text: "The word overdose appears in a borderline context." })
+      .expect(200);
+    const escalationId = classifyResponse.body.escalation_id;
+
+    await request(app)
+      .post(`/review/${escalationId}`)
+      .send({ decision: "block", reviewer_id: "reviewer-1" })
+      .expect(200);
+
+    const firstDuplicate = await request(app)
+      .post(`/review/${escalationId}`)
+      .send({ decision: "allow", reviewer_id: "reviewer-2" })
+      .expect(409);
+    const secondDuplicate = await request(app)
+      .post(`/review/${escalationId}`)
+      .send({ decision: "allow", reviewer_id: "reviewer-3" })
+      .expect(409);
+
+    expect(firstDuplicate.body).toEqual(secondDuplicate.body);
+    expect(firstDuplicate.body).toEqual({
+      error: `Review escalation ${escalationId} has already been decided.`
+    });
+  });
+
+  it("rejects invalid review decisions", async () => {
+    const app = createApp();
+    const classifyResponse = await request(app)
+      .post("/classify")
+      .send({ text: "The word suicide appears in a borderline context." })
+      .expect(200);
+
+    const response = await request(app)
+      .post(`/review/${classifyResponse.body.escalation_id}`)
+      .send({ decision: "ban", reviewer_id: "reviewer-1" })
+      .expect(400);
+
+    expect(response.body.error).toBe("Invalid request body.");
+  });
+
+  it("rejects review decisions without reviewer_id", async () => {
+    const app = createApp();
+    const classifyResponse = await request(app)
+      .post("/classify")
+      .send({ text: "The word suicide appears in a borderline context." })
+      .expect(200);
+
+    const response = await request(app)
+      .post(`/review/${classifyResponse.body.escalation_id}`)
+      .send({ decision: "block" })
+      .expect(400);
+
+    expect(response.body.error).toBe("Invalid request body.");
   });
 
   it("returns 404 for unknown review escalations", async () => {
